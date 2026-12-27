@@ -146,9 +146,9 @@ fun SearchField(query: String, onChange: (String) -> Unit, placeholder: String) 
 }
 
 @Composable
-fun EmptyState(icon: ImageVector, title: String, subtitle: String) {
+fun EmptyState(icon: ImageVector, title: String, subtitle: String, illustration: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(68.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+        if (illustration != null) illustration() else Box(Modifier.size(68.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(30.dp), tint = Sage)
         }
         Text(title, Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)

@@ -41,7 +41,13 @@ private val EventTint = Color(0xFFF2E9FB)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CalendarScreen(entries: List<DayEntry>, selected: LocalDate, onSelect: (LocalDate) -> Unit, onEdit: (DayEntry) -> Unit, onToggle: (DayEntry) -> Unit, holidayState: HolidayUiState = HolidayUiState(), holidaySettings: HolidaySettings = HolidaySettings(), onDeleteRequest: ((DayEntry) -> Unit)? = null) {
+fun CalendarScreen(
+    entries: List<DayEntry>, selected: LocalDate, onSelect: (LocalDate) -> Unit,
+    onEdit: (DayEntry) -> Unit, onToggle: (DayEntry) -> Unit,
+    holidayState: HolidayUiState = HolidayUiState(), holidaySettings: HolidaySettings = HolidaySettings(),
+    onDeleteRequest: ((DayEntry) -> Unit)? = null, header: (@Composable () -> Unit)? = null,
+) {
+    val winter = LocalThemeActions.current.winter
     val month = YearMonth.from(selected)
     val today = LocalDate.now()
     val days = remember(month) { calendarDays(month) }
@@ -70,6 +76,7 @@ fun CalendarScreen(entries: List<DayEntry>, selected: LocalDate, onSelect: (Loca
         production.days[selected]?.label ?: if (selected.dayOfWeek.value >= 6) "Выходной день" else "Рабочий день"
     } else null
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 108.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (header != null) item { header() }
         item {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, shape = RoundedCornerShape(28.dp)) {
                 Column(Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
@@ -79,9 +86,9 @@ fun CalendarScreen(entries: List<DayEntry>, selected: LocalDate, onSelect: (Loca
                         IconButton(onClick = { onSelect(selectedDateInMonth(selected, month.plusMonths(1))) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Следующий месяц") }
                     }
                     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                        listOf("ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС").forEach {
+                        listOf("ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС").forEachIndexed { index, label ->
                             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                Text(it, style = MaterialTheme.typography.labelSmall, color = Muted)
+                                Text(label, style = MaterialTheme.typography.labelSmall, color = if (winter && index >= 5) WinterBerry else Muted)
                             }
                         }
                     }
@@ -95,7 +102,14 @@ fun CalendarScreen(entries: List<DayEntry>, selected: LocalDate, onSelect: (Loca
                                 Box(Modifier.weight(1f).height(54.dp), contentAlignment = Alignment.Center) {
                                     Column(
                                         Modifier.size(46.dp).clip(RoundedCornerShape(16.dp))
-                                            .background(if (selectedDay) Sage else Color.Transparent)
+                                            .then(when {
+                                                winter && selectedDay -> Modifier
+                                                    .border(1.dp, Color(0xffdbab5b), RoundedCornerShape(16.dp))
+                                                    .border(3.dp, Color.White, RoundedCornerShape(16.dp))
+                                                    .background(WinterBerry)
+                                                selectedDay -> Modifier.background(Sage)
+                                                else -> Modifier
+                                            })
                                             .then(if (day == today && !selectedDay) Modifier.border(1.dp, Sage, RoundedCornerShape(16.dp)) else Modifier)
                                             .combinedClickable(
                                                 onClick = { onSelect(day) },
@@ -117,6 +131,7 @@ fun CalendarScreen(entries: List<DayEntry>, selected: LocalDate, onSelect: (Loca
                                                 selectedDay -> MaterialTheme.colorScheme.onPrimary
                                                 categories.isNotEmpty() -> holidayColors.getValue(categories.first()).ink
                                                 !inMonth -> Muted.copy(alpha = .5f)
+                                                winter && day.dayOfWeek.value >= 6 -> WinterBerry
                                                 else -> Ink
                                             })
                                         Row(Modifier.height(8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
@@ -195,7 +210,8 @@ fun CalendarScreen(entries: List<DayEntry>, selected: LocalDate, onSelect: (Loca
             }
         }
         if (dayEntries.isEmpty()) item {
-            EmptyState(Icons.Outlined.WbSunny, if (dayHolidays.isEmpty()) "День пока свободен" else "Личных дел пока нет", "Добавьте задачу или событие.\nОставьте время и для себя.")
+            EmptyState(Icons.Outlined.WbSunny, if (dayHolidays.isEmpty()) "День пока свободен" else "Личных дел пока нет",
+                "Добавьте задачу или событие.\nОставьте время и для себя.", illustration = if (winter) { { WinterGifts() } } else null)
         }
         if (tasks > 0 && visibleEntries.none { it.kind == EntryKind.TASK }) item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

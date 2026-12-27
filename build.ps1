@@ -26,7 +26,7 @@ try {
         if (-not $mappedDrive) { throw 'Нет свободной буквы диска. Перенесите проект в папку с латинским именем.' }
     }
     $env:GRADLE_USER_HOME = Join-Path $buildPath '.tools\gradle-home'
-    $gradleTasks = switch ($Task) {
+    [string[]]$gradleTasks = switch ($Task) {
         'apk' { @(':app:assembleDebug') }
         'check' { @(':app:assembleDebug', ':app:testDebugUnitTest', ':app:lintDebug', ':app:assembleDebugAndroidTest') }
         'device-test' { @(':app:connectedDebugAndroidTest') }

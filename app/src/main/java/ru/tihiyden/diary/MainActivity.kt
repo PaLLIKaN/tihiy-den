@@ -6,7 +6,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -45,12 +44,12 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) acceptIntent(intent)
         setContent {
             val theme: ThemeViewModel = viewModel()
-            val accent by theme.accent.collectAsStateWithLifecycle()
+            val appearance by theme.appearance.collectAsStateWithLifecycle()
             val saving by theme.saving.collectAsStateWithLifecycle()
             val error by theme.error.collectAsStateWithLifecycle()
-            DiaryTheme(accent, saving, theme::save) {
+            DiaryTheme(ThemeActions(appearance.accent, appearance.winter, saving, theme::save, theme::setWinter)) {
                 DiaryApp(diary, reminder) { reminder = null }
-                if (error) AlertDialog(onDismissRequest = theme::clearError, title = { Text("Цветовая гамма") }, text = { Text("Не удалось сохранить цвет. Попробуйте ещё раз.") }, confirmButton = { TextButton(onClick = theme::clearError) { Text("Понятно") } })
+                if (error) AlertDialog(onDismissRequest = theme::clearError, title = { Text("Оформление") }, text = { Text("Не удалось сохранить оформление. Попробуйте ещё раз.") }, confirmButton = { TextButton(onClick = theme::clearError) { Text("Понятно") } })
             }
         }
     }
@@ -85,6 +84,7 @@ private enum class AppPanel { ABOUT, HOLIDAYS, REMINDERS, QUOTES }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiaryApp(vm: DiaryViewModel = viewModel(), reminder: Intent? = null, onReminderOpened: () -> Unit = {}) {
+    val winter = LocalThemeActions.current.winter
     val quoteVm: QuoteViewModel = viewModel()
     val quoteMode by quoteVm.mode.collectAsStateWithLifecycle()
     val savingQuote by quoteVm.saving.collectAsStateWithLifecycle()
@@ -163,14 +163,17 @@ fun DiaryApp(vm: DiaryViewModel = viewModel(), reminder: Intent? = null, onRemin
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = {
-            ModalDrawerSheet(modifier = Modifier.widthIn(max = 320.dp)) {
+            ModalDrawerSheet(
+                modifier = Modifier.widthIn(max = 320.dp),
+                drawerContainerColor = if (winter) Color(0xffe1edf0) else DrawerDefaults.modalContainerColor,
+            ) {
                 Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState())) {
                 Spacer(Modifier.height(32.dp))
                 Icon(Icons.Outlined.Spa, null, Modifier.padding(horizontal = 28.dp).size(36.dp), tint = Sage)
                 Text("Тихий день", Modifier.padding(start = 28.dp, top = 12.dp), style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Serif)
                 Text("Дела, мысли и любимые истории", Modifier.padding(start = 28.dp, top = 8.dp, bottom = 24.dp), style = MaterialTheme.typography.bodySmall, color = Muted)
                 ThemeMenuItem { themePicker = true }
-                Spacer(Modifier.height(16.dp))
+                WinterSwitch(Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 Section.entries.forEach { item ->
                     NavigationDrawerItem(
                         label = { Text(item.title) }, selected = item == section,
@@ -191,6 +194,7 @@ fun DiaryApp(vm: DiaryViewModel = viewModel(), reminder: Intent? = null, onRemin
                     title = { Text("ТИХИЙ ДЕНЬ", style = MaterialTheme.typography.labelMedium, color = Muted) },
                     navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Outlined.Menu, "Открыть меню") } },
                     actions = {
+                        if (winter) WinterBranch()
                         IconButton(onClick = { appPanel = AppPanel.ABOUT }, modifier = Modifier.padding(end = 8.dp)) {
                             Icon(Icons.Outlined.Spa, "О приложении", Modifier.size(22.dp), tint = Sage)
                         }
@@ -218,7 +222,7 @@ fun DiaryApp(vm: DiaryViewModel = viewModel(), reminder: Intent? = null, onRemin
             },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                Column(Modifier.padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 20.dp)) {
+                if (!winter || section != Section.CALENDAR) Column(Modifier.padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 20.dp)) {
                     Text(section.title, style = MaterialTheme.typography.displaySmall, fontFamily = FontFamily.Serif)
                     Spacer(Modifier.height(6.dp))
                     if (section == Section.CALENDAR) {
@@ -238,6 +242,13 @@ fun DiaryApp(vm: DiaryViewModel = viewModel(), reminder: Intent? = null, onRemin
                     Section.CALENDAR -> CalendarScreen(
                         data.entries, LocalDate.parse(selectedDay), { selectedDay = it.toString() }, { entryEditor = it },
                         vm::toggle, holidays, holidaySettings, onDeleteRequest = { deleteId = it.id },
+                        header = if (winter) {
+                            {
+                                Text(section.title, Modifier.padding(start = 4.dp, top = 8.dp, bottom = 12.dp),
+                                    style = MaterialTheme.typography.displaySmall, fontFamily = FontFamily.Serif)
+                                WinterQuote(remember(today, quoteMode) { quoteForDay(today, quoteMode) }, today)
+                            }
+                        } else null,
                     )
                     Section.THOUGHTS -> ThoughtsScreen(data.thoughts, onEdit = { thoughtEditor = it }, onDeleteRequest = { deleteId = it.id })
                     Section.MEDIA -> MediaScreen(data.media, mediaKind, { mediaKindName = it.name }, onEdit = { mediaEditor = it }, onDeleteRequest = { deleteId = it.id })
@@ -363,6 +374,7 @@ private fun AboutAppDialog(onHolidays: () -> Unit, onReminders: () -> Unit, onQu
                 }) { Text("Репозиторий на GitHub") }
                 if (browserError) Text("Не удалось открыть браузер.", color = MaterialTheme.colorScheme.error)
                 HorizontalDivider()
+                WinterSwitch()
                 OutlinedButton(onClick = onHolidays) {
                     Icon(Icons.Outlined.EventAvailable, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))

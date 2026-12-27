@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,9 +42,25 @@ fun ThemeMenuItem(onClick: () -> Unit) {
             Box(Modifier.size(34.dp).background(Color(accent), CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
             Column(Modifier.weight(1f)) {
                 Text("Цветовая гамма", style = MaterialTheme.typography.titleSmall)
-                Text("Выбрать свой цвет", style = MaterialTheme.typography.bodySmall, color = Muted)
+                Text(if (LocalThemeActions.current.winter) "Цвет зимней темы" else "Выбрать свой цвет", style = MaterialTheme.typography.bodySmall, color = Muted)
             }
             Icon(Icons.Outlined.Palette, null, tint = Sage)
+        }
+    }
+}
+
+@Composable
+fun WinterSwitch(modifier: Modifier = Modifier) {
+    val actions = LocalThemeActions.current
+    Surface(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Row(
+            Modifier.toggleable(value = actions.winter, enabled = !actions.saving, role = Role.Switch, onValueChange = actions.setWinter)
+                .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(Icons.Outlined.AcUnit, null, tint = Sage)
+            Text("Новогодняя тема", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Switch(checked = actions.winter, onCheckedChange = null, enabled = !actions.saving)
         }
     }
 }
@@ -53,9 +70,10 @@ fun ThemePicker(onDismiss: () -> Unit) {
     val actions = LocalThemeActions.current
     ColorPicker(
         title = "Цветовая гамма",
-        description = "Выберите цвет на круге. Фон, кнопки и акценты изменятся вместе.",
+        description = if (actions.winter) "Выберите цвет кнопок и акцентов зимней темы. Обычная палитра сохранится."
+            else "Выберите цвет на круге. Фон, кнопки и акценты изменятся вместе.",
         color = actions.accent,
-        defaultColor = DEFAULT_ACCENT,
+        defaultColor = if (actions.winter) WINTER_ACCENT else DEFAULT_ACCENT,
         saving = actions.saving,
         onApply = { actions.save(it, onDismiss) },
         onDismiss = onDismiss,
@@ -132,13 +150,14 @@ internal fun ColorPicker(
 
 @Composable
 private fun ThemePreview(color: Int) {
-    val preview = remember(color) { diaryColorScheme(color) }
+    val winter = LocalThemeActions.current.winter
+    val preview = remember(color, winter) { diaryColorScheme(color, winter) }
     MaterialTheme(colorScheme = preview) {
         Surface(color = preview.background, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, preview.outlineVariant)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Так будет выглядеть приложение", color = preview.onBackground, style = MaterialTheme.typography.labelMedium)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Surface(color = preview.primary, contentColor = preview.onPrimary, shape = RoundedCornerShape(12.dp)) { Text("12", Modifier.padding(12.dp), style = MaterialTheme.typography.titleMedium) }
+                    Surface(color = if (winter) WinterBerry else preview.primary, contentColor = preview.onPrimary, shape = RoundedCornerShape(12.dp)) { Text("12", Modifier.padding(12.dp), style = MaterialTheme.typography.titleMedium) }
                     Column {
                         Text("В своём ритме", color = preview.onSurface, style = MaterialTheme.typography.titleSmall, fontFamily = FontFamily.Serif)
                         Text("Дела, мысли и истории", color = preview.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

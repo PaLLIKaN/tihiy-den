@@ -11,8 +11,8 @@ android {
         applicationId = "ru.tihiyden.diary"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "1.0.0"
+        versionCode = 20
+        versionName = "1.1.0"
         resValue("string", "app_version", versionName!!)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

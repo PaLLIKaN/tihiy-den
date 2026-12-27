@@ -82,13 +82,45 @@ class ThemeUiTest {
             var saving = true
             scenario.onActivity {
                 val theme = ViewModelProvider(it)[ThemeViewModel::class.java]
-                actual = theme.accent.value
+                actual = theme.appearance.value.accent
                 saving = theme.saving.value
             }
             if (!saving && actual == expected && ThemePreferences(context).read() == expected) return
             SystemClock.sleep(100)
         }
         fail("Theme was not saved")
+    }
+
+    @Test fun winterCanBeEnabledInDrawerAndDisabledFromLogoAfterRestart() {
+        val preferences = ThemePreferences(context)
+        val original = preferences.isWinter()
+        val previousWinter = preferences.read(winter = true)
+        val regular = preferences.read(winter = false)
+        try {
+            assertTrue(preferences.setWinter(false))
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                click(awaitNode { it.contentDescription?.toString() == "Открыть меню" })
+                click(action("Новогодняя тема"))
+                text("Цвет зимней темы")
+                click(action("Цветовая гамма"))
+                setHex("426697")
+                click(text("Применить"))
+                awaitColor(scenario, 0xff426697.toInt())
+                assertTrue(preferences.isWinter())
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                awaitColor(scenario, 0xff426697.toInt())
+                awaitNode { it.text?.toString()?.startsWith("Цитата дня ·") == true }
+                click(awaitNode { it.contentDescription?.toString() == "О приложении" })
+                click(action("Новогодняя тема"))
+                awaitColor(scenario, regular)
+                assertFalse(preferences.isWinter())
+                assertEquals(0xff426697.toInt(), preferences.read(winter = true))
+            }
+        } finally {
+            preferences.save(previousWinter, winter = true)
+            preferences.setWinter(original)
+        }
     }
 
     @Test fun wheelChangesColorAndAppliedThemeSurvivesActivityRecreation() {
