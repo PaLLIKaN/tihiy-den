@@ -77,6 +77,7 @@ enum class Section(val title: String, val subtitle: String, val icon: ImageVecto
     THOUGHTS("Заметки", "Мысли, которые хочется сохранить", Icons.Outlined.EditNote),
     MEDIA("Развлечения", "Истории, которые остаются", Icons.Outlined.AutoStories),
     BACKUP("Резервная копия", "Сохранить и перенести свои записи", Icons.Outlined.CloudUpload),
+    SYNC("Синхронизация", "Один дневник на ваших устройствах", Icons.Outlined.Sync),
 }
 
 private enum class AppPanel { ABOUT, HOLIDAYS, REMINDERS, QUOTES }
@@ -150,6 +151,17 @@ fun DiaryApp(vm: DiaryViewModel = viewModel(), reminder: Intent? = null, onRemin
         onReminderOpened()
     }
 
+    val syncState by vm.sync.state.collectAsStateWithLifecycle()
+    val editing = entryEditor != null || thoughtEditor != null || mediaEditor != null || deleteId != null
+    LaunchedEffect(lifecycle, ready, syncState.connected, syncState.auto, editing) {
+        if (ready && syncState.connected && syncState.auto && !editing) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                if (System.currentTimeMillis() - syncState.last > 5000) vm.sync.autoSync()
+                while (isActive) { delay(60000); vm.sync.autoSync() }
+            }
+        }
+    }
+
     val calendarYear = LocalDate.parse(selectedDay).year
     val needsHolidays = section == Section.CALENDAR || appPanel == AppPanel.HOLIDAYS
     LaunchedEffect(calendarYear, needsHolidays, today, holidaySettings.enabled, holidaySettings.autoUpdate) {
@@ -204,15 +216,15 @@ fun DiaryApp(vm: DiaryViewModel = viewModel(), reminder: Intent? = null, onRemin
             },
             snackbarHost = { SnackbarHost(snackbar) },
             floatingActionButton = {
-                val actionLabel = when (section) { Section.CALENDAR -> "Добавить дело"; Section.THOUGHTS -> "Новая заметка"; Section.MEDIA -> "Добавить"; Section.BACKUP -> "" }
-                if (ready && section != Section.BACKUP) ExtendedFloatingActionButton(
+                val actionLabel = when (section) { Section.CALENDAR -> "Добавить дело"; Section.THOUGHTS -> "Новая заметка"; Section.MEDIA -> "Добавить"; Section.BACKUP, Section.SYNC -> "" }
+                if (ready && actionLabel.isNotEmpty()) ExtendedFloatingActionButton(
                     modifier = Modifier.semantics { contentDescription = actionLabel },
                     onClick = {
                         when (section) {
                             Section.CALENDAR -> entryEditor = DayEntry(date = LocalDate.parse(selectedDay))
                             Section.THOUGHTS -> thoughtEditor = Thought()
                             Section.MEDIA -> mediaEditor = MediaEntry(kind = mediaKind)
-                            Section.BACKUP -> Unit
+                            Section.BACKUP, Section.SYNC -> Unit
                         }
                     },
                     icon = { Icon(Icons.Outlined.Add, null) },
@@ -253,6 +265,7 @@ fun DiaryApp(vm: DiaryViewModel = viewModel(), reminder: Intent? = null, onRemin
                     Section.THOUGHTS -> ThoughtsScreen(data.thoughts, onEdit = { thoughtEditor = it }, onDeleteRequest = { deleteId = it.id })
                     Section.MEDIA -> MediaScreen(data.media, mediaKind, { mediaKindName = it.name }, onEdit = { mediaEditor = it }, onDeleteRequest = { deleteId = it.id })
                     Section.BACKUP -> BackupScreen(data, vm)
+                    Section.SYNC -> SyncScreen(data, vm.sync, syncState)
                 }
             }
         }
@@ -279,7 +292,7 @@ fun DiaryApp(vm: DiaryViewModel = viewModel(), reminder: Intent? = null, onRemin
                 }
                 RecordDeletion(question, item.title, delete = { vm.delete(item) {} })
             }
-            Section.BACKUP -> null
+            Section.BACKUP, Section.SYNC -> null
         }
         if (deletion != null) RecordDeletionDialog(deletion, !working, onDismiss = { deleteId = null }, onConfirm = {
             if (deleteId == id) {

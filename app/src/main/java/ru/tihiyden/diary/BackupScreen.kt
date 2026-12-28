@@ -64,7 +64,8 @@ fun BackupScreen(data: DiaryData, vm: DiaryViewModel) {
         Text("Копия хранится без пароля и содержит личные записи. Сохраняйте её в своём аккаунте. Новую копию нужно создавать вручную после изменений.", style = MaterialTheme.typography.bodySmall, color = Muted)
     }
     pending?.let { backup ->
-        RestoreConfirmation(backup, busy, onDismiss = vm::cancelRestore, onRestore = vm::restoreBackup)
+        val sync by vm.sync.state.collectAsStateWithLifecycle()
+        RestoreConfirmation(backup, busy, sync.connected, onDismiss = vm::cancelRestore, onRestore = vm::restoreBackup)
     }
 }
 
@@ -84,7 +85,7 @@ private fun BackupAction(icon: ImageVector, title: String, description: String, 
 }
 
 @Composable
-private fun RestoreConfirmation(backup: DiaryBackup, busy: Boolean, onDismiss: () -> Unit, onRestore: (RestoreMode) -> Unit) {
+private fun RestoreConfirmation(backup: DiaryBackup, busy: Boolean, connected: Boolean, onDismiss: () -> Unit, onRestore: (RestoreMode) -> Unit) {
     var modeName by rememberSaveable(backup.exportedAt.toString()) { mutableStateOf(RestoreMode.MERGE_MISSING.name) }
     val mode = RestoreMode.valueOf(modeName)
     AlertDialog(
@@ -94,6 +95,11 @@ private fun RestoreConfirmation(backup: DiaryBackup, busy: Boolean, onDismiss: (
             Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("Копия от " + timestamp(backup.exportedAt.toEpochMilli()))
                 Text(backupCounts(backup.data))
+                if (connected) Text(
+                    if (mode == RestoreMode.REPLACE_ALL) "После синхронизации удаление записей затронет и другие устройства."
+                    else "После синхронизации добавленные записи появятся на всех подключённых устройствах.",
+                    color = if (mode == RestoreMode.REPLACE_ALL) MaterialTheme.colorScheme.error else Muted
+                )
                 listOf(
                     Triple(RestoreMode.MERGE_MISSING, "Добавить недостающие", "Новые записи из копии добавятся. Уже имеющиеся записи и их последние изменения сохранятся."),
                     Triple(RestoreMode.REPLACE_ALL, "Заменить все данные", "Все текущие записи будут удалены и заменены содержимым этой копии."),

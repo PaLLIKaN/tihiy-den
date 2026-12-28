@@ -83,6 +83,30 @@ class DiaryStore(context: Context, databaseName: String = "diary.db") : SQLiteOp
     fun deleteThought(id: String) { writableDatabase.delete("thoughts", "id = ?", arrayOf(id)) }
     fun deleteMedia(id: String) { writableDatabase.delete("media", "id = ?", arrayOf(id)) }
 
+    // Chunks stay below the Android CursorWindow limit. No private key in backups.
+    internal fun syncBox(): String? {
+        val db = writableDatabase
+        db.execSQL("CREATE TABLE IF NOT EXISTS sync_state (part INTEGER PRIMARY KEY, body TEXT NOT NULL)")
+        return db.rawQuery("SELECT body FROM sync_state ORDER BY part", null).use { rows ->
+            buildString { while (rows.moveToNext()) append(rows.getString(0)) }.ifEmpty { null }
+        }
+    }
+
+    internal fun applySync(box: String?, data: DiaryData? = null): DiaryData? {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.execSQL("CREATE TABLE IF NOT EXISTS sync_state (part INTEGER PRIMARY KEY, body TEXT NOT NULL)")
+            db.delete("sync_state", null, null)
+            box?.chunked(128 * 1024)?.forEachIndexed { index, text ->
+                db.execSQL("INSERT INTO sync_state VALUES (?,?)", arrayOf<Any>(index, text))
+            }
+            val result = data?.let { restore(it, RestoreMode.REPLACE_ALL).data }
+            db.setTransactionSuccessful()
+            return result
+        } finally { db.endTransaction() }
+    }
+
     /** All three tables are restored together, or none of them are changed. */
     fun restore(data: DiaryData, mode: RestoreMode): RestoreResult {
         BackupCodec.validate(data)

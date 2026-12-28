@@ -36,8 +36,9 @@ class DiaryViewModel internal constructor(application: Application, private val 
     private val _sharedCover = MutableStateFlow<SharedCover?>(null)
     internal val sharedCover = _sharedCover.asStateFlow()
     private var coverImport: Job? = null
+    internal val sync = DiarySync(application, viewModelScope, store, mutex, _data, _message)
 
-    init { mutate { } }
+    init { mutate(initialRead = true) { } }
 
     fun save(value: DayEntry, onSaved: () -> Unit) = mutate(onSaved, reschedule = true) { save(value) }
     fun save(value: Thought, onSaved: () -> Unit) = mutate(onSaved) { save(value) }
@@ -124,6 +125,7 @@ class DiaryViewModel internal constructor(application: Application, private val 
                 }
             }
             _pendingRestore.value = null
+            sync.changed()
             _message.value = if (mode == RestoreMode.REPLACE_ALL) "Копия восстановлена. Записей: $count."
                 else "Добавлено записей: $count. Текущие записи сохранены."
         }
@@ -141,7 +143,7 @@ class DiaryViewModel internal constructor(application: Application, private val 
         }
     }
 
-    private fun mutate(onSaved: () -> Unit = {}, reschedule: Boolean = false, action: DiaryStore.() -> Unit) {
+    private fun mutate(onSaved: () -> Unit = {}, reschedule: Boolean = false, initialRead: Boolean = false, action: DiaryStore.() -> Unit) {
         viewModelScope.launch {
             try {
                 mutex.withLock {
@@ -157,6 +159,7 @@ class DiaryViewModel internal constructor(application: Application, private val 
                         _working.value = false
                     }
                 }
+                if (!initialRead) sync.changed()
                 onSaved()
             } catch (e: CancellationException) {
                 throw e

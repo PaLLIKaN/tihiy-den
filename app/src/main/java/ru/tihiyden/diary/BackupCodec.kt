@@ -20,8 +20,14 @@ object BackupCodec {
     private const val MAX_RECORDS = 100_000
 
     fun encode(data: DiaryData, exportedAt: Instant = Instant.now()): ByteArray {
+        val bytes = document(data, exportedAt).toString(2).toByteArray(Charsets.UTF_8)
+        require(bytes.size <= MAX_BYTES) { "Копия больше 20 МБ. Обратитесь за помощью с экспортом." }
+        return bytes
+    }
+
+    internal fun document(data: DiaryData, exportedAt: Instant = Instant.now()): JSONObject {
         validate(data)
-        val root = JSONObject().put("format", FORMAT).put("version", VERSION)
+        return JSONObject().put("format", FORMAT).put("version", VERSION)
             .put("exportedAt", exportedAt.toString())
             .put("entries", array(data.entries) { item ->
                 JSONObject().put("id", item.id).put("title", item.title).put("details", item.details)
@@ -41,9 +47,6 @@ object BackupCodec {
                     .put("thoughts", item.thoughts).put("updatedAt", item.updatedAt)
                     .put("cover", item.cover)
             })
-        val bytes = root.toString(2).toByteArray(Charsets.UTF_8)
-        require(bytes.size <= MAX_BYTES) { "Копия больше 20 МБ. Обратитесь за помощью с экспортом." }
-        return bytes
     }
 
     fun decode(bytes: ByteArray): DiaryBackup {
@@ -58,6 +61,18 @@ object BackupCodec {
             require(version in 1L..VERSION.toLong()) { "Версия копии не поддерживается. Обновите приложение." }
             val exportedAt = Instant.parse(root.string("exportedAt"))
             require(exportedAt.toEpochMilli() >= 0)
+            return DiaryBackup(records(root, version), exportedAt)
+        } catch (e: StackOverflowError) {
+            throw IllegalArgumentException("Файл повреждён: слишком сложная структура. Данные не изменены.", e)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException(e.message?.takeIf { it.startsWith("Это не") || it.startsWith("Версия") }
+                ?: "Файл повреждён или содержит некорректные записи. Данные не изменены.", e)
+        } catch (e: Exception) {
+            throw IllegalArgumentException("Не удалось прочитать копию. Проверьте, что выбран правильный JSON-файл.", e)
+        }
+    }
+
+    internal fun records(root: JSONObject, version: Long = VERSION.toLong()): DiaryData {
             val entries = objects(root.getJSONArray("entries")).map { item ->
                 val done = item.get("done")
                 require(done is Boolean)
@@ -75,15 +90,7 @@ object BackupCodec {
             }
             val data = DiaryData(entries, thoughts, media)
             validate(data)
-            return DiaryBackup(data, exportedAt)
-        } catch (e: StackOverflowError) {
-            throw IllegalArgumentException("Файл повреждён: слишком сложная структура. Данные не изменены.", e)
-        } catch (e: IllegalArgumentException) {
-            throw IllegalArgumentException(e.message?.takeIf { it.startsWith("Это не") || it.startsWith("Версия") }
-                ?: "Файл повреждён или содержит некорректные записи. Данные не изменены.", e)
-        } catch (e: Exception) {
-            throw IllegalArgumentException("Не удалось прочитать копию. Проверьте, что выбран правильный JSON-файл.", e)
-        }
+            return data
     }
 
     fun read(input: InputStream): DiaryBackup {
